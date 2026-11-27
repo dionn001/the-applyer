@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -21,23 +21,23 @@
 </head>
 <body>
   <div class="card">
-    <h1>Sollicitatie Vragen Instellen</h1>
+    <h1>Application Questions Setup</h1>
 
-    <label>Admin Wachtwoord</label>
-    <input type="password" id="password" placeholder="Jouw ADMIN_PASSWORD" />
+    <label>Admin Password</label>
+    <input type="password" id="password" placeholder="Your ADMIN_PASSWORD" />
 
     <label>Discord Server ID (Guild ID)</label>
-    <input type="text" id="guildId" placeholder="Bijv. 123456789012345678" />
-    <button class="btn-load" onclick="loadForm()">Bestaande vragen laden</button>
+    <input type="text" id="guildId" placeholder="e.g. 123456789012345678" />
+    <button class="btn-load" onclick="loadForm()">Load existing questions</button>
 
-    <label>Log Kanaal ID (waar antwoorden binnenkomen)</label>
-    <input type="text" id="logChannelId" placeholder="Bijv. 987654321098765432" />
+    <label>Log Channel ID (where submitted applications are sent)</label>
+    <input type="text" id="logChannelId" placeholder="e.g. 987654321098765432" />
 
-    <label>Vragen (in het Engels voor je leden)</label>
+    <label>Questions</label>
     <div id="questionsContainer"></div>
-    <button class="btn-add" onclick="addQuestion()">+ Vraag toevoegen</button>
+    <button class="btn-add" onclick="addQuestion()">+ Add question</button>
 
-    <button class="btn-save" onclick="saveForm()">Opslaan</button>
+    <button class="btn-save" onclick="saveForm()">Save</button>
     <div id="status"></div>
   </div>
 
@@ -48,7 +48,7 @@
       const row = document.createElement('div');
       row.className = 'question-row';
       row.innerHTML = `
-        <input type="text" class="q-input" placeholder="Bijv. Why do you want to join our staff team?" value="${value.replace(/"/g, '&quot;')}" />
+        <input type="text" class="q-input" placeholder="e.g. Why do you want to join our staff team?" value="${value.replace(/"/g, '&quot;')}" />
         <button class="btn-remove" onclick="this.parentElement.remove()">X</button>
       `;
       container.appendChild(row);
@@ -56,7 +56,7 @@
 
     async function loadForm() {
       const guildId = document.getElementById('guildId').value.trim();
-      if (!guildId) return alert('Vul eerst een Server ID in.');
+      if (!guildId) return alert('Please enter a Server ID first.');
       const res = await fetch('/api/form/' + guildId);
       const data = await res.json();
       document.getElementById('logChannelId').value = data.log_channel_id || '';
@@ -80,10 +80,10 @@
       const status = document.getElementById('status');
       if (result.success) {
         status.style.color = '#57f287';
-        status.textContent = 'Opgeslagen! Je kunt nu /apply testen in Discord.';
+        status.textContent = 'Saved! You can now test /apply in Discord.';
       } else {
         status.style.color = '#ed4245';
-        status.textContent = 'Fout: ' + result.error;
+        status.textContent = 'Error: ' + result.error;
       }
     }
 
