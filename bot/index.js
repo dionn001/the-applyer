@@ -6,6 +6,7 @@ const {
   Routes,
   SlashCommandBuilder,
   PermissionFlagsBits,
+  ChannelType,
   EmbedBuilder,
   ActionRowBuilder,
   ButtonBuilder,
@@ -32,7 +33,18 @@ const client = new Client({
 
 const activeSessions = new Set();
 
-async function startApplicationFlow(user, guild) {
+function normalizeFormName(name) {
+  return (name || 'social-media')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-_]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '') || 'social-media';
+}
+
+async function startApplicationFlow(user, guild, formName) {
+  const cleanFormName = normalizeFormName(formName);
+
   if (!guild) {
     return { error: 'Please use this inside a server.' };
   }
@@ -45,10 +57,13 @@ async function startApplicationFlow(user, guild) {
     .from('forms')
     .select('*')
     .eq('guild_id', guild.id)
+    .eq('form_name', cleanFormName)
     .single();
 
   if (error || !form || !form.questions || form.questions.length === 0) {
-    return { error: 'Applications are not configured for this server yet. Please contact an administrator.' };
+    return {
+      error: `The "${cleanFormName}" application is not configured for this server yet. Please contact an administrator.`
+    };
   }
 
   activeSessions.add(user.id);
@@ -58,7 +73,7 @@ async function startApplicationFlow(user, guild) {
     const answers = [];
 
     const startEmbed = new EmbedBuilder()
-      .setTitle(`Application for ${guild.name}`)
+      .setTitle(`${cleanFormName.replace(/-/g, ' ').toUpperCase()} Application — ${guild.name}`)
       .setDescription('Please answer the following questions one by one.\nType `cancel` at any time to stop.')
       .setColor(0x5865F2);
 
@@ -95,7 +110,7 @@ async function startApplicationFlow(user, guild) {
     }
 
     const reviewEmbed = new EmbedBuilder()
-      .setTitle('New Application Submitted')
+      .setTitle(`New Application Submitted (${cleanFormName})`)
       .setAuthor({ name: `${user.tag} (${user.id})`, iconURL: user.displayAvatarURL() })
       .setColor(0xFEE75C)
       .setTimestamp();
@@ -136,11 +151,30 @@ client.once('ready', async () => {
     new SlashCommandBuilder()
       .setName('apply')
       .setDescription('Start an application in your DMs')
+      .addStringOption((option) =>
+        option
+          .setName('form')
+          .setDescription('Application team name (default: social-media)')
+          .setRequired(false)
+      )
       .toJSON(),
     new SlashCommandBuilder()
       .setName('setup-panel')
-      .setDescription('Post an application panel with an Apply button in this channel')
+      .setDescription('Post an application panel with an Apply button')
       .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addStringOption((option) =>
+        option
+          .setName('form')
+          .setDescription('Application team name (e.g. social-media, staff, builder)')
+          .setRequired(false)
+      )
+      .addChannelOption((option) =>
+        option
+          .setName('channel')
+          .setDescription('Override channel where the panel should be posted')
+          .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+          .setRequired(false)
+      )
       .addStringOption((option) =>
         option
           .setName('title')
@@ -176,8 +210,23 @@ client.on('interactionCreate', async (interaction) => {
       return interaction.reply({ content: 'You already have an active application in your DMs!', ephemeral: true });
     }
 
+    const formName = normalizeFormName(interaction.options.getString('form'));
+    const { data: form, error } = await supabase
+      .from('forms')
+      .select('questions')
+      .eq('guild_id', interaction.guild.id)
+      .eq('form_name', formName)
+      .single();
+
+    if (error || !form || !form.questions || form.questions.length === 0) {
+      return interaction.reply({
+        content: `The "${formName}" application is not configured for this server yet. Please contact an administrator.`,
+        ephemeral: true
+      });
+    }
+
     await interaction.reply({ content: 'Check your DMs to start your application!', ephemeral: true });
-    await startApplicationFlow(interaction.user, interaction.guild);
+    await startApplicationFlow(interaction.user, interaction.guild, formName);
   }
 
   // Handle /setup-panel command
@@ -186,7 +235,30 @@ client.on('interactionCreate', async (interaction) => {
       return interaction.reply({ content: 'Please use this command inside a server.', ephemeral: true });
     }
 
-    const customTitle = interaction.options.getString('title') || 'Team Applications';
+    const formName = normalizeFormName(interaction.options.getString('form'));
+    const chosenChannel = interaction.options.getChannel('channel');
+
+    let targetChannel = chosenChannel;
+    if (!targetChannel) {
+      const { data: form } = await supabase
+        .from('forms')
+        .select('panel_channel_id')
+        .eq('guild_id', interaction.guild.id)
+        .eq('form_name', formName)
+        .single();
+
+      if (form && form.panel_channel_id) {
+        targetChannel = await interaction.guild.channels.fetch(form.panel_channel_id).catch(() => null);
+      }
+    }
+
+    if (!targetChannel) {
+      targetChannel = interaction.channel;
+    }
+
+    const customTitle =
+      interaction.options.getString('title') ||
+      `${formName.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())} Applications`;
     const customDescription =
       interaction.options.getString('description') ||
       'Want to join our team? Click the **Apply** button below to answer the application questions in your DMs.';
@@ -199,17 +271,27 @@ client.on('interactionCreate', async (interaction) => {
 
     const panelRow = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
-        .setCustomId('open_application_panel')
+        .setCustomId(`open_application_panel:${formName}`)
         .setLabel('Apply')
         .setStyle(ButtonStyle.Primary)
     );
 
-    await interaction.channel.send({ embeds: [panelEmbed], components: [panelRow] });
-    await interaction.reply({ content: 'Application panel posted!', ephemeral: true });
+    try {
+      await targetChannel.send({ embeds: [panelEmbed], components: [panelRow] });
+      await interaction.reply({
+        content: `Application panel for "${formName}" posted in <#${targetChannel.id}>!`,
+        ephemeral: true
+      });
+    } catch (err) {
+      await interaction.reply({
+        content: `Could not post panel in <#${targetChannel.id}>. Please check my channel permissions.`,
+        ephemeral: true
+      });
+    }
   }
 
   // Handle Apply panel button
-  if (interaction.isButton() && interaction.customId === 'open_application_panel') {
+  if (interaction.isButton() && interaction.customId.startsWith('open_application_panel')) {
     if (!interaction.guild) {
       return interaction.reply({ content: 'Please use this button inside a server.', ephemeral: true });
     }
@@ -218,21 +300,25 @@ client.on('interactionCreate', async (interaction) => {
       return interaction.reply({ content: 'You already have an active application in your DMs!', ephemeral: true });
     }
 
+    const parts = interaction.customId.split(':');
+    const formName = normalizeFormName(parts[1] || 'social-media');
+
     const { data: form, error } = await supabase
       .from('forms')
       .select('*')
       .eq('guild_id', interaction.guild.id)
+      .eq('form_name', formName)
       .single();
 
     if (error || !form || !form.questions || form.questions.length === 0) {
       return interaction.reply({
-        content: 'Applications are not configured for this server yet. Please contact an administrator.',
+        content: `The "${formName}" application is not configured for this server yet. Please contact an administrator.`,
         ephemeral: true
       });
     }
 
     await interaction.reply({ content: 'Check your DMs to start your application!', ephemeral: true });
-    await startApplicationFlow(interaction.user, interaction.guild);
+    await startApplicationFlow(interaction.user, interaction.guild, formName);
   }
 
   // Handle Accept / Deny buttons
