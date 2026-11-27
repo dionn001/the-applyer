@@ -1,1 +1,93 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discord Apply Dashboard</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #1e1f22; color: #f2f3f5; max-width: 650px; margin: 40px auto; padding: 20px; }
+    .card { background: #2b2d31; padding: 24px; border-radius: 10px; }
+    h1 { margin-top: 0; color: #fff; }
+    label { display: block; margin-top: 15px; font-weight: bold; }
+    input { width: 100%; padding: 10px; margin-top: 6px; border-radius: 6px; border: 1px solid #4e5058; background: #1e1f22; color: #fff; box-sizing: border-box; }
+    .question-row { display: flex; gap: 8px; margin-top: 8px; }
+    button { margin-top: 14px; padding: 10px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+    .btn-add { background: #4e5058; color: #fff; }
+    .btn-remove { background: #da373c; color: #fff; margin-top: 6px; }
+    .btn-save { background: #5865f2; color: #fff; width: 100%; font-size: 16px; margin-top: 20px; }
+    .btn-load { background: #3ba55c; color: #fff; }
+    #status { margin-top: 15px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Sollicitatie Vragen Instellen</h1>
 
+    <label>Admin Wachtwoord</label>
+    <input type="password" id="password" placeholder="Jouw ADMIN_PASSWORD" />
+
+    <label>Discord Server ID (Guild ID)</label>
+    <input type="text" id="guildId" placeholder="Bijv. 123456789012345678" />
+    <button class="btn-load" onclick="loadForm()">Bestaande vragen laden</button>
+
+    <label>Log Kanaal ID (waar antwoorden binnenkomen)</label>
+    <input type="text" id="logChannelId" placeholder="Bijv. 987654321098765432" />
+
+    <label>Vragen (in het Engels voor je leden)</label>
+    <div id="questionsContainer"></div>
+    <button class="btn-add" onclick="addQuestion()">+ Vraag toevoegen</button>
+
+    <button class="btn-save" onclick="saveForm()">Opslaan</button>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    const container = document.getElementById('questionsContainer');
+
+    function addQuestion(value = '') {
+      const row = document.createElement('div');
+      row.className = 'question-row';
+      row.innerHTML = `
+        <input type="text" class="q-input" placeholder="Bijv. Why do you want to join our staff team?" value="${value.replace(/"/g, '&quot;')}" />
+        <button class="btn-remove" onclick="this.parentElement.remove()">X</button>
+      `;
+      container.appendChild(row);
+    }
+
+    async function loadForm() {
+      const guildId = document.getElementById('guildId').value.trim();
+      if (!guildId) return alert('Vul eerst een Server ID in.');
+      const res = await fetch('/api/form/' + guildId);
+      const data = await res.json();
+      document.getElementById('logChannelId').value = data.log_channel_id || '';
+      container.innerHTML = '';
+      (data.questions && data.questions.length ? data.questions : ['']).forEach(q => addQuestion(q));
+    }
+
+    async function saveForm() {
+      const password = document.getElementById('password').value;
+      const guild_id = document.getElementById('guildId').value;
+      const log_channel_id = document.getElementById('logChannelId').value;
+      const questions = Array.from(document.querySelectorAll('.q-input')).map(i => i.value);
+
+      const res = await fetch('/api/form', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password, guild_id, log_channel_id, questions })
+      });
+
+      const result = await res.json();
+      const status = document.getElementById('status');
+      if (result.success) {
+        status.style.color = '#57f287';
+        status.textContent = 'Opgeslagen! Je kunt nu /apply testen in Discord.';
+      } else {
+        status.style.color = '#ed4245';
+        status.textContent = 'Fout: ' + result.error;
+      }
+    }
+
+    addQuestion();
+  </script>
+</body>
+</html>
