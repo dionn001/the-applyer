@@ -8,7 +8,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 
-// Haal bestaande vragen op voor een server
+// Fetch existing questions for a guild
 app.get('/api/form/:guildId', async (req, res) => {
   const { data, error } = await supabase
     .from('forms')
@@ -22,16 +22,16 @@ app.get('/api/form/:guildId', async (req, res) => {
   res.json(data);
 });
 
-// Sla vragen op in Supabase
+// Save questions to Supabase
 app.post('/api/form', async (req, res) => {
   const { password, guild_id, log_channel_id, questions } = req.body;
 
   if (password !== process.env.ADMIN_PASSWORD) {
-    return res.status(401).json({ error: 'Onjuist admin-wachtwoord!' });
+    return res.status(401).json({ error: 'Invalid admin password!' });
   }
 
   if (!guild_id || !log_channel_id || !Array.isArray(questions) || questions.length === 0) {
-    return res.status(400).json({ error: 'Vul alle velden en minstens één vraag in.' });
+    return res.status(400).json({ error: 'Please fill in all fields and at least one question.' });
   }
 
   const cleanQuestions = questions.map((q) => q.trim()).filter((q) => q.length > 0);
@@ -52,5 +52,5 @@ app.post('/api/form', async (req, res) => {
 });
 
 app.listen(process.env.PORT || 3000, () => {
-  console.log('Dashboard server is actief');
+  console.log('Dashboard server is running');
 });
