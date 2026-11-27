@@ -5,82 +5,184 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Discord Apply Dashboard</title>
   <style>
-    body { font-family: Arial, sans-serif; background: #1e1f22; color: #f2f3f5; max-width: 650px; margin: 40px auto; padding: 20px; }
+    body { font-family: Arial, sans-serif; background: #1e1f22; color: #f2f3f5; max-width: 680px; margin: 40px auto; padding: 20px; }
     .card { background: #2b2d31; padding: 24px; border-radius: 10px; }
     h1 { margin-top: 0; color: #fff; }
     label { display: block; margin-top: 15px; font-weight: bold; }
-    input { width: 100%; padding: 10px; margin-top: 6px; border-radius: 6px; border: 1px solid #4e5058; background: #1e1f22; color: #fff; box-sizing: border-box; }
+    input, select { width: 100%; padding: 10px; margin-top: 6px; border-radius: 6px; border: 1px solid #4e5058; background: #1e1f22; color: #fff; box-sizing: border-box; }
+    .row-inline { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
     .question-row { display: flex; gap: 8px; margin-top: 8px; }
-    button { margin-top: 14px; padding: 10px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+    button { margin-top: 10px; padding: 10px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
     .btn-add { background: #4e5058; color: #fff; }
     .btn-remove { background: #da373c; color: #fff; margin-top: 6px; }
-    .btn-save { background: #5865f2; color: #fff; width: 100%; font-size: 16px; margin-top: 20px; }
+    .btn-save { background: #5865f2; color: #fff; width: 100%; font-size: 16px; margin-top: 22px; }
     .btn-load { background: #3ba55c; color: #fff; }
+    .btn-channels { background: #4e5058; color: #fff; }
+    .hint { font-size: 12px; color: #b5bac1; margin-top: 4px; }
     #status { margin-top: 15px; font-weight: bold; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>Application Questions Setup</h1>
+    <h1>Application Setup</h1>
 
     <label>Admin Password</label>
     <input type="password" id="password" placeholder="Your ADMIN_PASSWORD" />
 
     <label>Discord Server ID (Guild ID)</label>
-    <input type="text" id="guildId" placeholder="e.g. 123456789012345678" />
-    <button class="btn-load" onclick="loadForm()">Load existing questions</button>
+    <input type="text" id="guildId" placeholder="e.g. 1559538615850369084" />
 
-    <label>Log Channel ID (where submitted applications are sent)</label>
-    <input type="text" id="logChannelId" placeholder="e.g. 987654321098765432" />
+    <label>Application / Team Name</label>
+    <input type="text" id="formName" value="social-media" placeholder="e.g. social-media, staff, builder" />
+
+    <div class="row-inline">
+      <button type="button" class="btn-channels" onclick="loadChannels()">Load server channels</button>
+      <button type="button" class="btn-load" onclick="loadForm()">Load saved setup</button>
+    </div>
+
+    <label>Panel Channel (where the Apply button / panel is posted)</label>
+    <select id="panelChannelSelect" onchange="syncChannelInput('panel')">
+      <option value="">-- Select a channel (or enter ID below) --</option>
+    </select>
+    <input type="text" id="panelChannelId" placeholder="Panel Channel ID (optional if selected above)" />
+    <div class="hint">Used when posting the panel via /setup-panel (or automatically if you set it here).</div>
+
+    <label>Answers / Log Channel (where submitted applications are sent)</label>
+    <select id="logChannelSelect" onchange="syncChannelInput('log')">
+      <option value="">-- Select a channel (or enter ID below) --</option>
+    </select>
+    <input type="text" id="logChannelId" placeholder="Answers / Log Channel ID (e.g. 1559915216039452715)" />
+    <div class="hint">All submitted answers and Accept/Deny buttons will be sent here.</div>
 
     <label>Questions</label>
     <div id="questionsContainer"></div>
-    <button class="btn-add" onclick="addQuestion()">+ Add question</button>
+    <button type="button" class="btn-add" onclick="addQuestion()">+ Add question</button>
 
-    <button class="btn-save" onclick="saveForm()">Save</button>
+    <button type="button" class="btn-save" onclick="saveForm()">Save</button>
     <div id="status"></div>
   </div>
 
   <script>
     const container = document.getElementById('questionsContainer');
+    let availableChannels = [];
 
     function addQuestion(value = '') {
       const row = document.createElement('div');
       row.className = 'question-row';
       row.innerHTML = `
-        <input type="text" class="q-input" placeholder="e.g. Why do you want to join our staff team?" value="${value.replace(/"/g, '&quot;')}" />
-        <button class="btn-remove" onclick="this.parentElement.remove()">X</button>
+        <input type="text" class="q-input" placeholder="e.g. Why do you want to join our team?" value="${value.replace(/"/g, '&quot;')}" />
+        <button type="button" class="btn-remove" onclick="this.parentElement.remove()">X</button>
       `;
       container.appendChild(row);
     }
 
+    function populateChannelDropdowns(channels, selectedPanelId = '', selectedLogId = '') {
+      availableChannels = channels || [];
+      const panelSelect = document.getElementById('panelChannelSelect');
+      const logSelect = document.getElementById('logChannelSelect');
+
+      const optionsHtml = ['<option value="">-- Select a channel --</option>'].concat(
+        availableChannels.map((ch) => `<option value="${ch.id}">#${ch.name} (${ch.id})</option>`)
+      ).join('');
+
+      panelSelect.innerHTML = optionsHtml;
+      logSelect.innerHTML = optionsHtml;
+
+      const finalPanel = selectedPanelId || document.getElementById('panelChannelId').value.trim();
+      const finalLog = selectedLogId || document.getElementById('logChannelId').value.trim();
+
+      if (finalPanel) {
+        panelSelect.value = finalPanel;
+        document.getElementById('panelChannelId').value = finalPanel;
+      }
+      if (finalLog) {
+        logSelect.value = finalLog;
+        document.getElementById('logChannelId').value = finalLog;
+      }
+    }
+
+    function syncChannelInput(type) {
+      if (type === 'panel') {
+        const val = document.getElementById('panelChannelSelect').value;
+        if (val) document.getElementById('panelChannelId').value = val;
+      } else {
+        const val = document.getElementById('logChannelSelect').value;
+        if (val) document.getElementById('logChannelId').value = val;
+      }
+    }
+
+    async function loadChannels() {
+      const guildId = document.getElementById('guildId').value.trim();
+      const status = document.getElementById('status');
+      if (!guildId) {
+        alert('Please enter a Discord Server ID first.');
+        return;
+      }
+
+      status.style.color = '#b5bac1';
+      status.textContent = 'Loading channels...';
+
+      const res = await fetch(`/api/channels/${encodeURIComponent(guildId)}`);
+      const data = await res.json();
+
+      if (!res.ok || data.error) {
+        status.style.color = '#ed4245';
+        status.textContent = 'Error loading channels: ' + (data.error || 'Unknown error');
+        return;
+      }
+
+      populateChannelDropdowns(data.channels);
+      status.style.color = '#57f287';
+      status.textContent = `Loaded ${data.channels.length} channels from your server.`;
+    }
+
     async function loadForm() {
       const guildId = document.getElementById('guildId').value.trim();
+      const formName = (document.getElementById('formName').value.trim() || 'social-media').toLowerCase();
       if (!guildId) return alert('Please enter a Server ID first.');
-      const res = await fetch('/api/form/' + guildId);
+
+      const res = await fetch(`/api/form/${encodeURIComponent(guildId)}/${encodeURIComponent(formName)}`);
       const data = await res.json();
+
+      document.getElementById('panelChannelId').value = data.panel_channel_id || '';
       document.getElementById('logChannelId').value = data.log_channel_id || '';
+      document.getElementById('panelChannelSelect').value = data.panel_channel_id || '';
+      document.getElementById('logChannelSelect').value = data.log_channel_id || '';
+
       container.innerHTML = '';
-      (data.questions && data.questions.length ? data.questions : ['']).forEach(q => addQuestion(q));
+      (data.questions && data.questions.length ? data.questions : ['']).forEach((q) => addQuestion(q));
     }
 
     async function saveForm() {
       const password = document.getElementById('password').value;
       const guild_id = document.getElementById('guildId').value;
-      const log_channel_id = document.getElementById('logChannelId').value;
-      const questions = Array.from(document.querySelectorAll('.q-input')).map(i => i.value);
+      const form_name = document.getElementById('formName').value || 'social-media';
+      const panel_channel_id =
+        document.getElementById('panelChannelId').value ||
+        document.getElementById('panelChannelSelect').value;
+      const log_channel_id =
+        document.getElementById('logChannelId').value ||
+        document.getElementById('logChannelSelect').value;
+      const questions = Array.from(document.querySelectorAll('.q-input')).map((i) => i.value);
 
       const res = await fetch('/api/form', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password, guild_id, log_channel_id, questions })
+        body: JSON.stringify({
+          password,
+          guild_id,
+          form_name,
+          panel_channel_id,
+          log_channel_id,
+          questions
+        })
       });
 
       const result = await res.json();
       const status = document.getElementById('status');
       if (result.success) {
         status.style.color = '#57f287';
-        status.textContent = 'Saved! You can now test /apply in Discord.';
+        status.textContent = `Saved "${result.form_name}"! You can now post the panel or test /apply in Discord.`;
       } else {
         status.style.color = '#ed4245';
         status.textContent = 'Error: ' + result.error;
